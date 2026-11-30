@@ -45,13 +45,13 @@ Apache requires mod_rewrite and AllowOverride FileInfo Indexes (or equivalent se
 
 ## Crawler discovery
 
-- /kb/sitemap.xml — standard XML sitemap generated from published JSON nodes, excluding outline and draft. API nodes are the chosen canonical machine-readable content URLs. The same XML is available at /kb/api/sitemap/xml for API consumers. Keep /kb/sitemap.xml as the crawler/robots.txt URL because it has broader directory scope. The reserved sitemap/xml route takes precedence over a category named xml.
-- /kb/sitemap.html — live HTML directory with absolute clickable API links for all nodes, including unfinished topics. No separate lesson pages or stored index.
+- /kb/sitemap.xml — standard XML sitemap generated from published JSON nodes, excluding outline and draft. The sitemap lists canonical server-rendered FI/EN HTML reading URLs instead of JSON API URLs. The same XML is available at /kb/api/sitemap/xml for API consumers. Keep /kb/sitemap.xml as the crawler/robots.txt URL because it has broader directory scope. The reserved sitemap/xml route takes precedence over a category named xml.
+- /kb/sitemap.html — live HTML directory with absolute FI/EN reading links and JSON API links for all nodes, including unfinished topics. No separately maintained lesson files or stored index.
 - /kb/api/sitemap — full JSON hierarchy, including unfinished nodes.
 - /kb/llms.txt — bot retrieval instructions.
 - robots.txt in this repository is a scoped merge template for the **host root** /robots.txt, not a separately effective robots policy at /kb/robots.txt. Merge its Sitemap line and relevant rules into existing site policy; preserve other site rules and explicit crawler groups. Do not overwrite the host file blindly. Robots rules are advisory, not access control. Deny nonpublic files at the web server.
 
-Root .htaccess routes sitemap.xml and sitemap.html to the existing API; Apache mod_rewrite and AllowOverride FileInfo are required (or equivalent routing preserving REQUEST_URI). Sitemaps aid discovery, not guaranteed indexing; JSON indexing depends on crawler support. All views read the same bank hierarchy.
+Root .htaccess routes sitemap.xml, sitemap.html and read/* to the existing API; Apache mod_rewrite and AllowOverride FileInfo are required (or equivalent routing preserving REQUEST_URI). Sitemaps aid discovery, not guaranteed indexing. Submit /kb/sitemap.xml to Google Search Console and inspect a sample /kb/read/fi/... URL. All views read the same bank hierarchy.
 
 ## Release validation
 
@@ -65,3 +65,10 @@ The validator uses the Python standard library and optionally PHP CLI. It checks
 ## Course reader
 
 The single HTML entry point uses a collapsible outline, selected-node reading pane and an SVG thumbnail strip for the active top-level chapter only. The introduction is a separate group. Existing topic fragments such as `#communication/primitives/channel` remain valid; append `:2` to address the second content card. `#@intro` addresses the introduction. Language switching preserves the fragment. On narrow screens, outline and diagrams are toggleable panels above the reading pane. Source JSON and REST API remain unchanged.
+
+## Server-rendered reading views / SEO
+
+GET /kb/read/fi/courses/localfirst/communication/primitives/channel
+GET /kb/read/en/courses/localfirst/communication/primitives/channel
+
+The shared PHP renderer reads the same published JSON as the API, outputs semantic HTML with all paragraphs and SVG references, and links to parent and child nodes. Each language has a self-canonical URL and reciprocal fi/en hreflang links. Outline/draft pages use noindex,follow; missing paths return HTTP 404. The XML sitemap lists both language versions for complete nodes and catalogues. JSON REST paths and the interactive one-page reader are unchanged. No generated HTML files, database, bot detection or external dependencies. The views are available to all users. For Google, submit the /kb/sitemap.xml URL at its wider /kb/ scope rather than the API alias.

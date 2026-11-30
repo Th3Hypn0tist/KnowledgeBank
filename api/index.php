@@ -114,24 +114,124 @@ function xmlEscape(string $value): string {
 function htmlEscape(string $value): string {
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
+
+function readUrl(string $path, string $lang): string {
+    return PUBLIC_BASE . '/read/' . $lang . '/' . $path;
+}
+function localizedText($value, string $lang, string $fallback = ''): string {
+    if (is_array($value)) $value = $value[$lang] ?? '';
+    return is_string($value) && trim($value) !== '' ? $value : $fallback;
+}
+function nodeTitle(array $node, string $path, string $lang): string {
+    $fallback = $path === 'courses' ? ($lang === 'fi' ? 'Koulutukset' : 'Courses') : basename($path);
+    return localizedText($node['title'] ?? null, $lang, $fallback);
+}
+function indexableNode(array $node): bool {
+    return !isset($node['status']) || $node['status'] === 'complete';
+}
+function renderReadNode(string $root, string $path, string $lang): void {
+    if (!validPath($path) || !in_array($lang, ['fi','en'], true)) reply(404, ['error'=>'node_not_found']);
+    $data = publishedNode($root, $path);
+    if ($data === null) reply(404, ['error'=>'node_not_found']);
+    $fi = $lang === 'fi';
+    $esc = 'htmlEscape';
+    $title = nodeTitle($data, $path, $lang);
+    $description = localizedText($data['description'] ?? null, $lang);
+    $blocks = $data['content'][$lang] ?? [];
+    if (!is_array($blocks)) throw new RuntimeException('Invalid content');
+    if ($description === '' && isset($blocks[0]['paragraphs'][0]) && is_string($blocks[0]['paragraphs'][0])) {
+        $description = $blocks[0]['paragraphs'][0];
+    }
+    $parts = explode('/', $path);
+    $ancestor = '';
+    $crumbs = [];
+    $titles = [];
+    foreach ($parts as $part) {
+        $ancestor = $ancestor === '' ? $part : $ancestor . '/' . $part;
+        $item = publishedNode($root, $ancestor);
+        if ($item === null) throw new RuntimeException('Missing ancestor');
+        $label = nodeTitle($item, $ancestor, $lang);
+        $crumbs[] = '<a href="'.$esc(readUrl($ancestor, $lang)).'">'.$esc($label).'</a>';
+        $titles[] = $label;
+    }
+    $pageTitle = implode(' | ', array_reverse($titles)) . ' | AIGM KnowledgeBank';
+    $out = '<!doctype html><html lang="'.$lang.'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$esc($pageTitle).'</title>';
+    if ($description !== '') $out .= '<meta name="description" content="'.$esc($description).'">';
+    $out .= '<link rel="canonical" href="'.$esc(readUrl($path, $lang)).'">';
+    foreach (['fi','en'] as $locale) {
+        $out .= '<link rel="alternate" hreflang="'.$locale.'" href="'.$esc(readUrl($path, $locale)).'">';
+    }
+    $out .= '<link rel="alternate" type="application/json" href="'.$esc(apiUrl($path)).'">';
+    if (!indexableNode($data)) $out .= '<meta name="robots" content="noindex,follow">';
+    $out .= '<link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/kb/style/bank.css?v=11"></head><body><div class="topline"></div><div class="shell">';
+    $out .= '<header class="site-header"><a class="identity" href="'.PUBLIC_BASE.'/"><span class="identity-copy"><span class="identity-name">AIGM</span><span class="identity-section">KnowledgeBank</span></span></a><div class="header-actions"><div class="languages">';
+    foreach (['fi','en'] as $locale) {
+        $out .= '<a hreflang="'.$locale.'" href="'.$esc(readUrl($path, $locale)).'"'.($locale === $lang ? ' aria-current="page"' : '').'>'.strtoupper($locale).'</a>';
+    }
+    $out .= '</div></div></header><main class="kb-page"><nav aria-label="'.($fi?'Sijainti':'Location').'">'.implode(' / ', $crumbs).'</nav><article class="kb-node"><h1>'.$esc($title).'</h1>';
+    $summary = localizedText($data['description'] ?? null, $lang);
+    if ($summary !== '') $out .= '<p class="lead">'.$esc($summary).'</p>';
+    if (!indexableNode($data)) $out .= '<p>'.($fi?'Sisältö on keskeneräinen.':'Content is incomplete.').'</p>';
+    foreach ($blocks as $block) {
+        $out .= '<section><h2>'.$esc(localizedText($block['title'] ?? null, $lang)).'</h2>';
+        $image = $block['image'] ?? null;
+        if (is_array($image)) {
+            $src = $image['src'] ?? '';
+            // Only local, relative SVG asset names; never arbitrary URLs or traversal.
+            if (!is_string($src) || !preg_match('~\A(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.svg\z~', $src)) throw new RuntimeException('Invalid image');
+            $imgUrl = PUBLIC_BASE . '/bank/' . $path . '/' . $src;
+            $out .= '<img src="'.$esc($imgUrl).'" alt="'.$esc(localizedText($image['alt'] ?? null, $lang)).'" loading="lazy" decoding="async" style="display:block;width:100%;height:auto">';
+        }
+        foreach ($block['paragraphs'] ?? [] as $paragraph) {
+            if (!is_string($paragraph)) throw new RuntimeException('Invalid paragraph');
+            $out .= '<p>'.$esc($paragraph).'</p>';
+        }
+        $out .= '</section>';
+    }
+    $children = childIds($data);
+    if ($children) {
+        $out .= '<nav aria-label="'.($fi?'Aliaiheet':'Subtopics').'"><h2>'.($fi?'Aliaiheet':'Subtopics').'</h2><ul>';
+        foreach ($children as $id) {
+            $childPath = $path . '/' . $id;
+            $child = readNode($root, $childPath);
+            if ($child === null) throw new RuntimeException('Missing child');
+            $out .= '<li><a href="'.$esc(readUrl($childPath, $lang)).'">'.$esc(nodeTitle($child, $childPath, $lang)).'</a>';
+            $childDescription = localizedText($child['description'] ?? null, $lang);
+            if ($childDescription !== '') $out .= '<p>'.$esc($childDescription).'</p>';
+            $out .= '</li>';
+        }
+        $out .= '</ul></nav>';
+    }
+    $out .= '</article><p>';
+    if ($parts[0] === 'courses' && count($parts) >= 2) {
+        $fragment = implode('/', array_slice($parts, 2));
+        $interactive = PUBLIC_BASE . '/?course=' . rawurlencode($parts[1]) . '&lang=' . $lang . ($fragment !== '' ? '#' . $fragment : '');
+        $out .= '<a href="'.$esc($interactive).'">'.($fi?'Avaa interaktiivinen kurssi':'Open interactive course').'</a> · ';
+    }
+    $out .= '<a href="'.$esc(apiUrl($path)).'">JSON API</a> · <a href="'.PUBLIC_BASE.'/sitemap.html">'.($fi?'Sisältöhakemisto':'Content index').'</a></p></main><footer class="bottom"><a href="'.PUBLIC_BASE.'/">KnowledgeBank</a><a href="'.PUBLIC_BASE.'/llms.txt">llms.txt</a></footer></div></body></html>';
+    header('Content-Type: text/html; charset=utf-8');
+    echo $out;
+    exit;
+}
+
 function crawlerSitemap(string $root, bool $html): void {
     $count = 0;
     $nodes = flattenNodes(sitemapRoots($root, $count));
     if ($html) {
-        $out = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AIGM KnowledgeBank — Content index</title><link rel="stylesheet" href="/site.css"></head><body><main class="shell"><h1>AIGM KnowledgeBank — Content index</h1><p>Live link directory generated from the authoritative bank JSON hierarchy. Select a topic and retrieve its JSON via the REST API. Outline entries are not finished lessons.</p><p><a href="'.PUBLIC_BASE.'/">KnowledgeBank</a> · <a href="'.PUBLIC_BASE.'/llms.txt">LLM instructions</a> · <a href="'.PUBLIC_BASE.'/api/sitemap">JSON sitemap</a> · <a href="'.PUBLIC_BASE.'/sitemap.xml">XML sitemap</a></p><ul>';
+        $out = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AIGM KnowledgeBank — Content index</title><link rel="stylesheet" href="/site.css"></head><body><main class="shell"><h1>AIGM KnowledgeBank — Content index</h1><p>Live link directory generated from the authoritative bank JSON hierarchy. Read a topic as HTML in Finnish or English, or retrieve its JSON via the REST API. Outline entries are not finished lessons.</p><p><a href="'.PUBLIC_BASE.'/">KnowledgeBank</a> · <a href="'.PUBLIC_BASE.'/llms.txt">LLM instructions</a> · <a href="'.PUBLIC_BASE.'/api/sitemap">JSON sitemap</a> · <a href="'.PUBLIC_BASE.'/sitemap.xml">XML sitemap</a></p><ul>';
         foreach ($nodes as $node) {
-            $title = $node['title'] ?? [];
-            $label = is_array($title) ? ($title['en'] ?? $title['fi'] ?? $node['path']) : $title;
-            $out .= '<li><a href="'.htmlEscape($node['api']).'">'.htmlEscape((string)$label).'</a> — '.htmlEscape($node['path']).' ['.htmlEscape((string)($node['status'] ?? 'catalogue')).']</li>';
+            $out .= '<li><a href="'.htmlEscape(readUrl($node['path'], 'fi')).'">'.htmlEscape(nodeTitle($node, $node['path'], 'fi')).' (FI)</a> · <a href="'.htmlEscape(readUrl($node['path'], 'en')).'">'.htmlEscape(nodeTitle($node, $node['path'], 'en')).' (EN)</a> · <a href="'.htmlEscape($node['api']).'">JSON</a> ['.htmlEscape((string)($node['status'] ?? 'catalogue')).']</li>';
         }
         $out .= '</ul></main></body></html>';
         header('Content-Type: text/html; charset=utf-8');
         echo $out;
         exit;
     }
-    $urls = [PUBLIC_BASE.'/', PUBLIC_BASE.'/llms.txt', PUBLIC_BASE.'/sitemap.html'];
+    $urls = [PUBLIC_BASE.'/', PUBLIC_BASE.'/sitemap.html'];
     foreach ($nodes as $node) {
-        if (!in_array($node['status'] ?? '', ['outline','draft'], true)) $urls[] = $node['api'];
+        if (indexableNode($node)) {
+            foreach (['fi','en'] as $lang) $urls[] = readUrl($node['path'], $lang);
+        }
     }
     $out = '<?xml version="1.0" encoding="UTF-8"?>'."\n".'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'."\n";
     foreach (array_unique($urls) as $url) $out .= '  <url><loc>'.xmlEscape($url).'</loc></url>'."\n";
@@ -152,6 +252,11 @@ try {
     if ($requestPath === '/kb/sitemap.xml' || $requestPath === '/kb/sitemap.html') {
         crawlerSitemap($root, $requestPath === '/kb/sitemap.html');
     }
+    if (is_string($requestPath) && strpos($requestPath, '/kb/read/') === 0) {
+        $readRoute = substr($requestPath, strlen('/kb/read/'));
+        $readParts = explode('/', $readRoute, 2);
+        renderReadNode($root, $readParts[1] ?? '', $readParts[0]);
+    }
     // PATH_INFO supports direct index.php routes; Apache rewrite supports clean URLs.
     $route = $_SERVER['PATH_INFO'] ?? '';
     if ($route === '') {
@@ -168,7 +273,7 @@ try {
         crawlerSitemap($root, false);
     }
     if ($route === '') {
-        reply(200, ['version'=>1, 'sitemap'=>PUBLIC_BASE . '/api/sitemap', 'node'=>PUBLIC_BASE . '/api/node/{path}', 'sitemap_xml'=>PUBLIC_BASE . '/api/sitemap/xml', 'crawler_sitemap_xml'=>PUBLIC_BASE . '/sitemap.xml', 'sitemap_html'=>PUBLIC_BASE . '/sitemap.html', 'llms'=>PUBLIC_BASE . '/llms.txt']);
+        reply(200, ['version'=>1, 'sitemap'=>PUBLIC_BASE . '/api/sitemap', 'node'=>PUBLIC_BASE . '/api/node/{path}', 'sitemap_xml'=>PUBLIC_BASE . '/api/sitemap/xml', 'crawler_sitemap_xml'=>PUBLIC_BASE . '/sitemap.xml', 'sitemap_html'=>PUBLIC_BASE . '/sitemap.html', 'read'=>PUBLIC_BASE . '/read/{lang}/{path}', 'llms'=>PUBLIC_BASE . '/llms.txt']);
     }
     $parts = explode('/', $route, 2);
     $kind = $parts[0];

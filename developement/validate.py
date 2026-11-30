@@ -102,6 +102,7 @@ def test_api(root, docs):
     paths = {p.relative_to(root / 'bank').parent.as_posix(): d for p, d in docs.items()}
     discovery = data('/kb/api/')
     require(discovery['sitemap'] == BASE + '/api/sitemap', 'Discovery URL')
+    require(discovery['read'] == BASE + '/read/{lang}/{path}', 'Reading discovery URL')
     require(discovery['sitemap_xml'] == BASE + '/api/sitemap/xml', 'XML discovery URL')
     require(discovery['crawler_sitemap_xml'] == BASE + '/sitemap.xml', 'Crawler XML discovery URL')
     site = data('/kb/api/sitemap')
@@ -128,13 +129,31 @@ def test_api(root, docs):
     require(call('/kb/api/index.php/sitemap/xml') == xml_body, 'Direct PHP XML route differs')
     xml = ET.fromstring(xml_body)
     urls = {e.text for e in xml.findall('{http://www.sitemaps.org/schemas/sitemap/0.9}url/{http://www.sitemaps.org/schemas/sitemap/0.9}loc')}
-    expected = {n['api'] for n in flat.values()} | {BASE + '/', BASE + '/llms.txt', BASE + '/sitemap.html'}
+    expected = {BASE + '/read/' + lang + '/' + key for key in flat for lang in LANGS} | {BASE + '/', BASE + '/sitemap.html'}
     require(urls == expected, 'XML sitemap coverage')
     html = Links(); html.feed(call('/kb/sitemap.html'))
-    require({n['api'] for n in flat.values()} <= html.urls, 'HTML sitemap coverage')
-    for path, status, method in [('/kb/api/node', 400, 'GET'), ('/kb/api/node/courses/../secret', 400, 'GET'), ('/kb/api/node/courses/%2e%2e', 400, 'GET'), ('/kb/api/node/courses/not-found', 404, 'GET'), ('/kb/api/unknown', 404, 'GET'), ('/kb/api/sitemap', 405, 'POST'), ('/kb/api/sitemap/xml', 405, 'POST')]:
+    require({n['api'] for n in flat.values()} <= html.urls, 'HTML sitemap API coverage')
+    require(expected - {BASE + '/', BASE + '/sitemap.html'} <= html.urls, 'HTML sitemap reading coverage')
+    from html import escape
+    for key, doc in paths.items():
+        for lang in LANGS:
+            page = call('/kb/read/' + lang + '/' + key)
+            url = BASE + '/read/' + lang + '/' + key
+            require('<html lang="' + lang + '">' in page and '<link rel="canonical" href="' + url + '">' in page, f'HTML canonical/language: {url}')
+            for locale in LANGS:
+                require('hreflang="' + locale + '" href="' + BASE + '/read/' + locale + '/' + key + '"' in page, f'HTML language alternate: {url}')
+            for block in doc.get('content', {}).get(lang, []):
+                for paragraph in block['paragraphs']:
+                    # PHP ENT_QUOTES uses &#039; for apostrophes.
+                    require(escape(paragraph).replace('&#x27;', '&#039;') in page, f'Missing HTML paragraph: {url}')
+                if 'image' in block:
+                    require(BASE + '/bank/' + key + '/' + block['image']['src'] in page, f'Missing HTML image: {url}')
+            links = Links(); links.feed(page)
+            children = doc.get('children', [i['id'] for i in doc.get('courses', [])])
+            require(all(BASE + '/read/' + lang + '/' + key + '/' + c in links.urls for c in children), f'Missing HTML child link: {url}')
+    for path, status, method in [('/kb/api/node', 400, 'GET'), ('/kb/api/node/courses/../secret', 400, 'GET'), ('/kb/api/node/courses/%2e%2e', 400, 'GET'), ('/kb/api/node/courses/not-found', 404, 'GET'), ('/kb/api/unknown', 404, 'GET'), ('/kb/api/sitemap', 405, 'POST'), ('/kb/api/sitemap/xml', 405, 'POST'), ('/kb/read/fi/courses/not-found', 404, 'GET'), ('/kb/read/de/courses', 404, 'GET'), ('/kb/read/fi/courses/%2e%2e', 404, 'GET')]:
         require('error' in data(path, status, method), f'No error response: {path}')
-    print(f'PASS PHP CLI: {len(paths)} nodes, JSON/XML/HTML sitemaps, XML route parity, 7 negative cases')
+    print(f'PASS PHP CLI: {len(paths)} nodes, JSON/XML/HTML sitemaps, XML route parity, bilingual HTML reading views, 10 negative cases')
 
 
 if __name__ == '__main__':

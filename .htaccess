@@ -2,3 +2,4 @@
 RewriteEngine On
 RewriteRule ^(?:\.git|developement)(?:/|$) - [F,L,NC]
 RewriteRule ^sitemap\.(xml|html)$ api/index.php [L]
+RewriteRule ^read(?:/.*)?$ api/index.php [L]

@@ -258,3 +258,11 @@ Ei muutoksia JSON-lähdeaineistoon, PHP-API:in tai sisältömäärään (101/101
 - [x] API discovery, llms.txt ja README päivitetty. Aiempi `/kb/sitemap.xml` ja robots.txt säilyvät ennallaan hakukoneita varten. `sitemap/xml` on varattu reitti.
 - [x] Validaattoriin lisätty XML-reittien vastaavuuden, discoveryn ja POST-eston regressiotestit.
 - [ ] PHP-ajotesti ja tuotantoreitityksen verifiointi.
+
+## Kehityskierros 17 – Google-indeksoitavat HTML-lukunäkymät
+
+- [x] Yksi PHP-renderöijä muodostaa FI/EN HTML-näkymät kaikille julkaistuille nodeille samasta JSON-SSOT:sta. Tekstit, kuvat, canonical, hreflang, vanhempi- ja lapsilinkit; käyttö myös ilman JavaScriptiä.
+- [x] XML-sitemap ja sen API-alias listaavat valmiiden nodejen ja katalogien kanoniset HTML-osoitteet. HTML-hakemisto linkittää sekä HTML- että JSON-versioihin. Keskeneräiset sivut noindex,follow.
+- [x] REST-discovery, llms.txt, robots.txt-malli, README ja index.html päivitetty. Ei muutoksia JSON-aineistoon tai interaktiiviseen lukijaan; ei uusia riippuvuuksia.
+- [x] Validaattoriin lisätty HTML-sisältö-, kieli-, canonical-, linkki- ja 404-regressiotestit.
+- [ ] PHP-ajotestit koko aineistolla, tuotanto-HTTP, Search Consolen URL-tarkastus ja sitemapin lähettäminen. Googlen indeksointia ei ole vahvistettu.
