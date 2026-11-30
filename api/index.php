@@ -129,6 +129,66 @@ function nodeTitle(array $node, string $path, string $lang): string {
 function indexableNode(array $node): bool {
     return !isset($node['status']) || $node['status'] === 'complete';
 }
+
+function readerLabel(array $node, string $lang): string {
+    return ($node['number'] !== '' ? $node['number'].' ' : '').nodeTitle($node, $node['path'], $lang);
+}
+function readerNumbered(array $node, string $number = ''): array {
+    $node['number'] = $number;
+    foreach ($node['children'] as $i => $child) {
+        $node['children'][$i] = readerNumbered($child, ($number === '' ? '' : $number.'.').($i+1));
+    }
+    return $node;
+}
+function readerTree(array $nodes, string $active, string $lang): string {
+    $out = '<ol class="kb-tree">';
+    foreach ($nodes as $node) {
+        $path = $node['path'];
+        $selected = $path === $active;
+        $expanded = $selected || strpos($active, $path.'/') === 0;
+        $label = htmlEscape(readerLabel($node, $lang));
+        $link = '<a href="'.htmlEscape(readUrl($path,$lang)).'"'.($selected?' aria-current="page"':'').'>'.$label.'</a>';
+        $out .= '<li>';
+        if ($node['children']) {
+            $out .= '<details'.($expanded?' open':'').'><summary>'.$link.'</summary>'.readerTree($node['children'],$active,$lang).'</details>';
+        } else {
+            $out .= '<div class="kb-tree-row kb-tree-leaf">'.$link.'</div>';
+        }
+        $out .= '</li>';
+    }
+    return $out.'</ol>';
+}
+function readerImageUrl(string $path, array $image): string {
+    $src = $image['src'] ?? '';
+    if (!is_string($src) || !preg_match('~\A(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.svg\z~', $src)) throw new RuntimeException('Invalid image');
+    return PUBLIC_BASE.'/bank/'.$path.'/'.$src;
+}
+function readerVisual(string $root, array $group, string $active, string $lang, bool $intro): string {
+    $fi = $lang === 'fi';
+    $out = '<aside class="kb-course-visual" aria-label="'.($fi?'Pääaiheen kuvat':'Chapter diagrams').'"><details class="kb-ssr-panel" open><summary class="kb-panel-heading">'.htmlEscape($intro?($fi?'Johdannon kuvat':'Introduction diagrams'):readerLabel($group,$lang)).'</summary><div class="kb-visual-list">';
+    $count = 0;
+    foreach ($intro ? [$group] : flattenNodes([$group]) as $node) {
+        $data = readNode($root,$node['path']);
+        if ($data === null) throw new RuntimeException('Missing visual node');
+        $cards = '';
+        foreach ($data['content'][$lang] ?? [] as $i => $block) {
+            if (!is_array($block['image'] ?? null)) continue;
+            $image = $block['image'];
+            $alt = localizedText($image['alt'] ?? null,$lang,localizedText($block['title'] ?? null,$lang));
+            $href = ($node['path'] === $active ? '' : readUrl($node['path'],$lang)).'#card-'.($i+1);
+            $cards .= '<a class="kb-thumbnail'.($node['path']===$active?' kb-thumb-current-node':'').'" href="'.htmlEscape($href).'" title="'.htmlEscape($alt).'"><img src="'.htmlEscape(readerImageUrl($node['path'],$image)).'" alt="'.htmlEscape($alt).'" loading="lazy" decoding="async"></a>';
+            $count++;
+        }
+        if ($cards !== '') {
+            $out .= '<section class="kb-visual-group">';
+            if ($node['path'] !== $group['path']) $out .= '<h3>'.htmlEscape(readerLabel($node,$lang)).'</h3>';
+            $out .= $cards.'</section>';
+        }
+    }
+    if ($count === 0) $out .= '<p>'.($fi?'Ei kuvia.':'No diagrams.').'</p>';
+    return $out.'</div></details></aside>';
+}
+
 function renderReadNode(string $root, string $path, string $lang): void {
     if (!validPath($path) || !in_array($lang, ['fi','en'], true)) reply(404, ['error'=>'node_not_found']);
     $data = publishedNode($root, $path);
@@ -154,6 +214,22 @@ function renderReadNode(string $root, string $path, string $lang): void {
         $crumbs[] = '<a href="'.$esc(readUrl($ancestor, $lang)).'">'.$esc($label).'</a>';
         $titles[] = $label;
     }
+    $courseRoot = null;
+    $group = null;
+    $ordered = [];
+    if ($parts[0] === 'courses' && count($parts) >= 2) {
+        $coursePath = implode('/',array_slice($parts,0,2));
+        $courseData = publishedNode($root,$coursePath);
+        if ($courseData === null) throw new RuntimeException('Missing course');
+        $count = 0;
+        $courseRoot = readerNumbered(sitemapNode($root,$coursePath,$courseData,$count));
+        $ordered = flattenNodes([$courseRoot]);
+        $group = $courseRoot;
+        if (count($parts) > 2) {
+            $groupPath = implode('/',array_slice($parts,0,3));
+            foreach ($courseRoot['children'] as $candidate) if ($candidate['path'] === $groupPath) $group = $candidate;
+        }
+    }
     $pageTitle = implode(' | ', array_reverse($titles)) . ' | AIGM KnowledgeBank';
     $out = '<!doctype html><html lang="'.$lang.'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$esc($pageTitle).'</title>';
     if ($description !== '') $out .= '<meta name="description" content="'.$esc($description).'">';
@@ -163,23 +239,30 @@ function renderReadNode(string $root, string $path, string $lang): void {
     }
     $out .= '<link rel="alternate" type="application/json" href="'.$esc(apiUrl($path)).'">';
     if (!indexableNode($data)) $out .= '<meta name="robots" content="noindex,follow">';
-    $out .= '<link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/kb/style/bank.css?v=11"></head><body><div class="topline"></div><div class="shell">';
-    $out .= '<header class="site-header"><a class="identity" href="'.PUBLIC_BASE.'/"><span class="identity-copy"><span class="identity-name">AIGM</span><span class="identity-section">KnowledgeBank</span></span></a><div class="header-actions"><div class="languages">';
+    $out .= '<link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/kb/style/bank.css?v=12"></head><body'.($courseRoot?' class="kb-reader-active"':'').'><div class="topline"></div><div class="shell'.($courseRoot?' kb-reader-shell':'').'">';
+    $out .= '<header class="site-header"><a class="identity" href="'.$esc(readUrl('courses',$lang)).'"><span class="identity-copy"><span class="identity-name">AIGM</span><span class="identity-section">KnowledgeBank</span></span></a><div class="header-actions"><div class="languages">';
     foreach (['fi','en'] as $locale) {
         $out .= '<a hreflang="'.$locale.'" href="'.$esc(readUrl($path, $locale)).'"'.($locale === $lang ? ' aria-current="page"' : '').'>'.strtoupper($locale).'</a>';
     }
-    $out .= '</div></div></header><main class="kb-page"><nav aria-label="'.($fi?'Sijainti':'Location').'">'.implode(' / ', $crumbs).'</nav><article class="kb-node"><h1>'.$esc($title).'</h1>';
+    $out .= '</div></div></header><main class="kb-page">';
+    if ($courseRoot) {
+        $out .= '<div class="kb-reader"><div class="kb-reader-bar"><a class="kb-reader-title" href="'.$esc(readUrl($courseRoot['path'],$lang)).'">'.$esc(nodeTitle($courseRoot,$courseRoot['path'],$lang)).'</a>';
+    }
+    $out .= '<nav class="kb-breadcrumb" aria-label="'.($fi?'Sijainti':'Location').'">'.implode(' / ', $crumbs).'</nav>';
+    if ($courseRoot) {
+        $out .= '</div><div class="kb-course-layout"><nav class="kb-course-nav" aria-label="'.($fi?'Kurssin sisältö':'Course contents').'"><details class="kb-ssr-panel" open><summary class="kb-panel-heading">'.($fi?'Kurssin sisältö':'Course contents').'</summary>';
+        $out .= '<a class="kb-intro-link" href="'.$esc(readUrl($courseRoot['path'],$lang)).'"'.($path===$courseRoot['path']?' aria-current="page"':'').'>'.($fi?'Johdanto':'Introduction').'</a>';
+        $out .= readerTree($courseRoot['children'],$path,$lang).'</details></nav><div class="kb-course-content">';
+    }
+    $out .= '<article class="kb-node kb-selected-node"><h1>'.$esc($title).'</h1>';
     $summary = localizedText($data['description'] ?? null, $lang);
     if ($summary !== '') $out .= '<p class="lead">'.$esc($summary).'</p>';
     if (!indexableNode($data)) $out .= '<p>'.($fi?'Sisältö on keskeneräinen.':'Content is incomplete.').'</p>';
-    foreach ($blocks as $block) {
-        $out .= '<section><h2>'.$esc(localizedText($block['title'] ?? null, $lang)).'</h2>';
+    foreach ($blocks as $i => $block) {
+        $out .= '<section class="kb-ssr-card" id="card-'.($i+1).'"><h2>'.$esc(localizedText($block['title'] ?? null, $lang)).'</h2>';
         $image = $block['image'] ?? null;
         if (is_array($image)) {
-            $src = $image['src'] ?? '';
-            // Only local, relative SVG asset names; never arbitrary URLs or traversal.
-            if (!is_string($src) || !preg_match('~\A(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.svg\z~', $src)) throw new RuntimeException('Invalid image');
-            $imgUrl = PUBLIC_BASE . '/bank/' . $path . '/' . $src;
+            $imgUrl = readerImageUrl($path,$image);
             $out .= '<img src="'.$esc($imgUrl).'" alt="'.$esc(localizedText($image['alt'] ?? null, $lang)).'" loading="lazy" decoding="async" style="display:block;width:100%;height:auto">';
         }
         foreach ($block['paragraphs'] ?? [] as $paragraph) {
@@ -202,13 +285,23 @@ function renderReadNode(string $root, string $path, string $lang): void {
         }
         $out .= '</ul></nav>';
     }
-    $out .= '</article><p>';
-    if ($parts[0] === 'courses' && count($parts) >= 2) {
-        $fragment = implode('/', array_slice($parts, 2));
-        $interactive = PUBLIC_BASE . '/?course=' . rawurlencode($parts[1]) . '&lang=' . $lang . ($fragment !== '' ? '#' . $fragment : '');
-        $out .= '<a href="'.$esc($interactive).'">'.($fi?'Avaa interaktiivinen kurssi':'Open interactive course').'</a> · ';
+    if ($courseRoot) {
+        foreach ($ordered as $i => $node) {
+            if ($node['path'] !== $path) continue;
+            $out .= '<nav class="kb-reader-pager" aria-label="'.($fi?'Edellinen ja seuraava aihe':'Previous and next topic').'">';
+            $prev = $ordered[$i-1] ?? null;
+            $next = $ordered[$i+1] ?? null;
+            $out .= $prev ? '<a href="'.$esc(readUrl($prev['path'],$lang)).'">← '.$esc(readerLabel($prev,$lang)).'</a>' : '<span></span>';
+            $out .= $next ? '<a href="'.$esc(readUrl($next['path'],$lang)).'">'.$esc(readerLabel($next,$lang)).' →</a>' : '<span></span>';
+            $out .= '</nav>';
+            break;
+        }
     }
-    $out .= '<a href="'.$esc(apiUrl($path)).'">JSON API</a> · <a href="'.PUBLIC_BASE.'/sitemap.html">'.($fi?'Sisältöhakemisto':'Content index').'</a></p></main><footer class="bottom"><a href="'.PUBLIC_BASE.'/">KnowledgeBank</a><a href="'.PUBLIC_BASE.'/llms.txt">llms.txt</a></footer></div></body></html>';
+    $out .= '</article><p><a href="'.$esc(apiUrl($path)).'">JSON API</a> · <a href="'.PUBLIC_BASE.'/sitemap.html">'.($fi?'Sisältöhakemisto':'Content index').'</a></p>';
+    if ($courseRoot) {
+        $out .= '</div>'.readerVisual($root,$group,$path,$lang,$group['path']===$courseRoot['path']).'</div></div>';
+    }
+    $out .= '</main><footer class="bottom"><a href="'.$esc(readUrl('courses',$lang)).'">KnowledgeBank</a><a href="'.PUBLIC_BASE.'/llms.txt">llms.txt</a><a href="'.PUBLIC_BASE.'/sitemap.xml">XML sitemap</a></footer></div></body></html>';
     header('Content-Type: text/html; charset=utf-8');
     echo $out;
     exit;
@@ -227,7 +320,7 @@ function crawlerSitemap(string $root, bool $html): void {
         echo $out;
         exit;
     }
-    $urls = [PUBLIC_BASE.'/', PUBLIC_BASE.'/sitemap.html'];
+    $urls = [PUBLIC_BASE.'/sitemap.html'];
     foreach ($nodes as $node) {
         if (indexableNode($node)) {
             foreach (['fi','en'] as $lang) $urls[] = readUrl($node['path'], $lang);
@@ -248,7 +341,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
 try {
     $root = realpath(__DIR__ . '/../bank');
     if ($root === false || !is_dir($root)) throw new RuntimeException('Bank unavailable');
-    $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+    $requestUri = $_SERVER['REQUEST_URI'] ?? '';
+    $requestPath = parse_url($requestUri, PHP_URL_PATH);
+    if (in_array($requestPath, ['/kb','/kb/','/kb/index.php','/kb/index.html'], true)) {
+        $query = [];
+        parse_str((string)parse_url($requestUri, PHP_URL_QUERY), $query);
+        $lang = ($query['lang'] ?? '') === 'en' ? 'en' : 'fi';
+        $path = 'courses';
+        if (array_key_exists('course',$query)) {
+            $id = $query['course'];
+            if (!is_string($id) || !validId($id) || publishedNode($root,'courses/'.$id) === null) reply(404,['error'=>'node_not_found']);
+            $path .= '/'.$id;
+        }
+        header('Location: '.readUrl($path,$lang),true,301);
+        exit;
+    }
     if ($requestPath === '/kb/sitemap.xml' || $requestPath === '/kb/sitemap.html') {
         crawlerSitemap($root, $requestPath === '/kb/sitemap.html');
     }

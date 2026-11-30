@@ -91,7 +91,9 @@ class Links(HTMLParser):
 
 def test_api(root, docs):
     api = root / 'api/index.php'
+    subprocess.run(['php', '-l', str(root / 'index.php')], check=True)
     subprocess.run(['php', '-l', str(api)], check=True)
+    require(not (root / 'index.html').exists() and not (root / 'lib/bank.js').exists(), 'Legacy browser renderer remains')
     snippet = "$_SERVER['REQUEST_URI']=$argv[2]; $_SERVER['REQUEST_METHOD']=$argv[3]; register_shutdown_function(function(){fwrite(STDERR, '\\nKB_STATUS='.(http_response_code()?:200));}); require $argv[1];"
     def call(path, status=200, method='GET'):
         r = subprocess.run(['php', '-r', snippet, str(api), path, method], capture_output=True, text=True, timeout=20)
@@ -100,6 +102,9 @@ def test_api(root, docs):
     def data(path, status=200, method='GET'):
         return json.loads(call(path, status, method))
     paths = {p.relative_to(root / 'bank').parent.as_posix(): d for p, d in docs.items()}
+    for legacy in ['/kb/', '/kb/index.php', '/kb/index.html', '/kb/?course=localfirst&lang=en']:
+        require(call(legacy, 301) == '', f'Legacy redirect body: {legacy}')
+    require('error' in data('/kb/?course=missing-course', 404), 'Unknown legacy course')
     discovery = data('/kb/api/')
     require(discovery['sitemap'] == BASE + '/api/sitemap', 'Discovery URL')
     require(discovery['read'] == BASE + '/read/{lang}/{path}', 'Reading discovery URL')
@@ -129,15 +134,20 @@ def test_api(root, docs):
     require(call('/kb/api/index.php/sitemap/xml') == xml_body, 'Direct PHP XML route differs')
     xml = ET.fromstring(xml_body)
     urls = {e.text for e in xml.findall('{http://www.sitemaps.org/schemas/sitemap/0.9}url/{http://www.sitemaps.org/schemas/sitemap/0.9}loc')}
-    expected = {BASE + '/read/' + lang + '/' + key for key in flat for lang in LANGS} | {BASE + '/', BASE + '/sitemap.html'}
+    expected = {BASE + '/read/' + lang + '/' + key for key in flat for lang in LANGS} | {BASE + '/sitemap.html'}
     require(urls == expected, 'XML sitemap coverage')
     html = Links(); html.feed(call('/kb/sitemap.html'))
     require({n['api'] for n in flat.values()} <= html.urls, 'HTML sitemap API coverage')
-    require(expected - {BASE + '/', BASE + '/sitemap.html'} <= html.urls, 'HTML sitemap reading coverage')
+    require(expected - {BASE + '/sitemap.html'} <= html.urls, 'HTML sitemap reading coverage')
     from html import escape
     for key, doc in paths.items():
         for lang in LANGS:
             page = call('/kb/read/' + lang + '/' + key)
+            require('<script' not in page.lower(), f'Browser JS in HTML: {key}')
+            if key.startswith('courses/'):
+                require(all(x in page for x in ('class="kb-course-nav"', 'class="kb-course-content"', 'class="kb-course-visual"')), f'Missing reader panels: {key}')
+                for i, block in enumerate(doc.get('content', {}).get(lang, []), 1):
+                    require(f'id="card-{i}"' in page, f'Missing card anchor: {key}')
             url = BASE + '/read/' + lang + '/' + key
             require('<html lang="' + lang + '">' in page and '<link rel="canonical" href="' + url + '">' in page, f'HTML canonical/language: {url}')
             for locale in LANGS:

@@ -59,7 +59,7 @@ Only GET is supported. Responses are JSON except /kb/api/sitemap/xml, which retu
 ## Human-readable interface
 
 - [KnowledgeBank](https://aigm.fi/kb/)
-- [Local-First course](https://aigm.fi/kb/?course=localfirst)
-- [Local-First course in English](https://aigm.fi/kb/?course=localfirst&lang=en)
+- [Local-First course](https://aigm.fi/kb/read/fi/courses/localfirst)
+- [Local-First course in English](https://aigm.fi/kb/read/en/courses/localfirst)
 
 The KnowledgeBank is maintained by AIGM. All paths above refer to the KnowledgeBank, not the entire AIGM website.

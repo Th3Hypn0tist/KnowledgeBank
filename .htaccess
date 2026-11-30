@@ -1,5 +1,7 @@
-# KnowledgeBank sitemap discovery routes; keep the single-page course UI.
+# KnowledgeBank PHP reader, API and sitemap routes.
+DirectoryIndex index.php
 RewriteEngine On
 RewriteRule ^(?:\.git|developement)(?:/|$) - [F,L,NC]
 RewriteRule ^sitemap\.(xml|html)$ api/index.php [L]
 RewriteRule ^read(?:/.*)?$ api/index.php [L]
+RewriteRule ^(?:index\.html)?$ index.php [L]

@@ -137,3 +137,23 @@
  .kb-course-visual { order:2; border:0; border-left:1px solid var(--line); padding:16px 3px 20px 10px; }
  .kb-course-visual .kb-panel-heading { position:sticky; top:-16px; background:var(--bg); z-index:1; padding:8px 0; }
 }
+
+/* Native HTML topic navigation; PHP supplies the selected node and chapter. */
+.kb-ssr-panel > summary { cursor:pointer; color:var(--fg); }
+.kb-tree details > summary { cursor:pointer; color:var(--muted); line-height:1.5; font-size:13px; padding:3px 0; }
+.kb-tree details > summary > a { display:inline; padding:3px 5px; border-radius:4px; overflow-wrap:anywhere; }
+.kb-tree details > summary > a[aria-current] { color:var(--fg); background:var(--panel-hover); box-shadow:inset 3px 0 var(--blue); }
+.kb-tree-leaf { padding-left:13px; }
+.kb-ssr-card { scroll-margin-top:12px; margin:0 0 30px; }
+.kb-ssr-card > img { display:block; width:100%; height:auto; }
+.kb-ssr-card > p { line-height:1.8; }
+.kb-ssr-card:target { outline:1px solid var(--blue); outline-offset:4px; }
+.kb-thumb-current-node { border-color:var(--blue); }
+.kb-reader .kb-course-visual .kb-panel-heading { position:static; }
+.kb-reader .kb-course-content { overflow-wrap:anywhere; }
+@media(max-width:1099px) {
+ .kb-reader .kb-course-layout { display:flex; flex-direction:column; gap:12px; align-items:stretch; }
+ .kb-reader .kb-course-nav { order:0; max-height:40vh; }
+ .kb-reader .kb-course-content { order:1; }
+ .kb-reader .kb-course-visual { order:2; max-height:50vh; }
+}

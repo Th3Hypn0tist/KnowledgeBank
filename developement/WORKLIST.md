@@ -266,3 +266,12 @@ Ei muutoksia JSON-lähdeaineistoon, PHP-API:in tai sisältömäärään (101/101
 - [x] REST-discovery, llms.txt, robots.txt-malli, README ja index.html päivitetty. Ei muutoksia JSON-aineistoon tai interaktiiviseen lukijaan; ei uusia riippuvuuksia.
 - [x] Validaattoriin lisätty HTML-sisältö-, kieli-, canonical-, linkki- ja 404-regressiotestit.
 - [ ] PHP-ajotestit koko aineistolla, tuotanto-HTTP, Search Consolen URL-tarkastus ja sitemapin lähettäminen. Googlen indeksointia ei ole vahvistettu.
+
+## Kehityskierros 18 – PHP-lukija, vanhan JS-näkymän navigaatio ja pikkukuvat
+
+- [x] Poistettu index.html ja lib/bank.js. index.php ohjaa kanoniseen PHP-lukijaan, vanhat query-osoitteet säilyvät kurssitasolla.
+- [x] Vasemmalla numeroitu avattava otsikkopuu (native details/summary), aktiivinen node ja avattu aktiivinen haara. Keskellä nykyinen PHP-lukusisältö. Oikealla vain aktiivisen pääaiheen SVG-kuvat; johdanto oma ryhmänsä.
+- [x] Pikkukuvat linkittävät kanoniseen nodeen ja #card-N-ankkuriin; edellinen/seuraava ja kielenvaihto tavallisilla linkeillä. Työpöydällä erillinen vieritys, kapealla näytöllä pinottu asettelu.
+- [x] JSON, SVG, REST API ja kanoniset HTML-osoitteet ennallaan. Ei selain-JavaScriptiä. Kehityskäyttöinen SVG-tiivistin säilyy.
+- [x] README, llms.txt, validaattori päivitetty. Uudelleenohjaava juuri poistettu XML-sitemapista.
+- [ ] PHP-ajotestit, Apache-reititys ja selaimen visuaalinen tarkastus. Vanhat hash-aihelinkit eivät ole PHP:ssä tulkittavissa; dynaaminen scroll-korostus ei ole mukana.
