@@ -251,3 +251,10 @@ Ei muutoksia JSON-lähdeaineistoon, PHP-API:in tai sisältömäärään (101/101
 - [x] Viimeinen osatallennus: 138 SVG:tä tiivistetty ja lähdeblobit tarkistettu. Korkeussumma 51060 → 46484.
 - [x] Kaikki 460 SVG:tä (230 FI/EN-paria) tiivistetty ja tallennettu. Kokonaiskorkeus 169320 → 138236. Tiivistys idempotentti korkeuden osalta.
 - [ ] Visuaalinen selaintarkastus ja koko aineiston XML-parseritarkastus.
+
+## Kehityskierros 16 – XML-sitemap REST API:ssa
+
+- [x] Lisätty GET `/kb/api/sitemap/xml`, joka käyttää nykyistä XML-sitemapin muodostajaa. Ei uusia riippuvuuksia tai sisältökopioita.
+- [x] API discovery, llms.txt ja README päivitetty. Aiempi `/kb/sitemap.xml` ja robots.txt säilyvät ennallaan hakukoneita varten. `sitemap/xml` on varattu reitti.
+- [x] Validaattoriin lisätty XML-reittien vastaavuuden, discoveryn ja POST-eston regressiotestit.
+- [ ] PHP-ajotesti ja tuotantoreitityksen verifiointi.

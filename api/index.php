@@ -163,8 +163,12 @@ try {
         }
     }
     $route = trim($route, '/');
+    // XML representation of the existing crawler sitemap; no separate content index.
+    if ($route === 'sitemap/xml') {
+        crawlerSitemap($root, false);
+    }
     if ($route === '') {
-        reply(200, ['version'=>1, 'sitemap'=>PUBLIC_BASE . '/api/sitemap', 'node'=>PUBLIC_BASE . '/api/node/{path}', 'sitemap_xml'=>PUBLIC_BASE . '/sitemap.xml', 'sitemap_html'=>PUBLIC_BASE . '/sitemap.html', 'llms'=>PUBLIC_BASE . '/llms.txt']);
+        reply(200, ['version'=>1, 'sitemap'=>PUBLIC_BASE . '/api/sitemap', 'node'=>PUBLIC_BASE . '/api/node/{path}', 'sitemap_xml'=>PUBLIC_BASE . '/api/sitemap/xml', 'crawler_sitemap_xml'=>PUBLIC_BASE . '/sitemap.xml', 'sitemap_html'=>PUBLIC_BASE . '/sitemap.html', 'llms'=>PUBLIC_BASE . '/llms.txt']);
     }
     $parts = explode('/', $route, 2);
     $kind = $parts[0];

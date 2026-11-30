@@ -35,7 +35,8 @@ New knowledge categories can be added under bank/; currently the renderer expose
 ## REST API
 
 GET /kb/api/ — discovery
-GET /kb/api/sitemap — full tree
+GET /kb/api/sitemap — full tree (JSON)
+GET /kb/api/sitemap/xml — standard XML sitemap (same output as /kb/sitemap.xml)
 GET /kb/api/sitemap/courses/localfirst — course subtree
 GET /kb/api/node/courses/localfirst — one node
 GET /kb/api/node/courses/localfirst/communication/primitives/channel — one topic
@@ -44,7 +45,7 @@ Apache requires mod_rewrite and AllowOverride FileInfo Indexes (or equivalent se
 
 ## Crawler discovery
 
-- /kb/sitemap.xml — standard XML sitemap generated from published JSON nodes, excluding outline and draft. API nodes are the chosen canonical machine-readable content URLs.
+- /kb/sitemap.xml — standard XML sitemap generated from published JSON nodes, excluding outline and draft. API nodes are the chosen canonical machine-readable content URLs. The same XML is available at /kb/api/sitemap/xml for API consumers. Keep /kb/sitemap.xml as the crawler/robots.txt URL because it has broader directory scope. The reserved sitemap/xml route takes precedence over a category named xml.
 - /kb/sitemap.html — live HTML directory with absolute clickable API links for all nodes, including unfinished topics. No separate lesson pages or stored index.
 - /kb/api/sitemap — full JSON hierarchy, including unfinished nodes.
 - /kb/llms.txt — bot retrieval instructions.

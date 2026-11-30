@@ -102,6 +102,8 @@ def test_api(root, docs):
     paths = {p.relative_to(root / 'bank').parent.as_posix(): d for p, d in docs.items()}
     discovery = data('/kb/api/')
     require(discovery['sitemap'] == BASE + '/api/sitemap', 'Discovery URL')
+    require(discovery['sitemap_xml'] == BASE + '/api/sitemap/xml', 'XML discovery URL')
+    require(discovery['crawler_sitemap_xml'] == BASE + '/sitemap.xml', 'Crawler XML discovery URL')
     site = data('/kb/api/sitemap')
     flat = {}
     def walk(nodes):
@@ -121,15 +123,18 @@ def test_api(root, docs):
         require(node['data'] == doc and node['path'] == key and node['source'] == flat[key]['source'], f'Node mismatch: {key}')
     subtree = data('/kb/api/sitemap/courses/localfirst')
     require(subtree['count'] == sum(k == 'courses/localfirst' or k.startswith('courses/localfirst/') for k in paths), 'Subtree count')
-    xml = ET.fromstring(call('/kb/sitemap.xml'))
+    xml_body = call('/kb/sitemap.xml')
+    require(call('/kb/api/sitemap/xml') == xml_body, 'API XML sitemap differs from crawler sitemap')
+    require(call('/kb/api/index.php/sitemap/xml') == xml_body, 'Direct PHP XML route differs')
+    xml = ET.fromstring(xml_body)
     urls = {e.text for e in xml.findall('{http://www.sitemaps.org/schemas/sitemap/0.9}url/{http://www.sitemaps.org/schemas/sitemap/0.9}loc')}
     expected = {n['api'] for n in flat.values()} | {BASE + '/', BASE + '/llms.txt', BASE + '/sitemap.html'}
     require(urls == expected, 'XML sitemap coverage')
     html = Links(); html.feed(call('/kb/sitemap.html'))
     require({n['api'] for n in flat.values()} <= html.urls, 'HTML sitemap coverage')
-    for path, status, method in [('/kb/api/node', 400, 'GET'), ('/kb/api/node/courses/../secret', 400, 'GET'), ('/kb/api/node/courses/%2e%2e', 400, 'GET'), ('/kb/api/node/courses/not-found', 404, 'GET'), ('/kb/api/unknown', 404, 'GET'), ('/kb/api/sitemap', 405, 'POST')]:
+    for path, status, method in [('/kb/api/node', 400, 'GET'), ('/kb/api/node/courses/../secret', 400, 'GET'), ('/kb/api/node/courses/%2e%2e', 400, 'GET'), ('/kb/api/node/courses/not-found', 404, 'GET'), ('/kb/api/unknown', 404, 'GET'), ('/kb/api/sitemap', 405, 'POST'), ('/kb/api/sitemap/xml', 405, 'POST')]:
         require('error' in data(path, status, method), f'No error response: {path}')
-    print(f'PASS PHP CLI: {len(paths)} nodes, JSON/XML/HTML sitemaps, 6 negative cases')
+    print(f'PASS PHP CLI: {len(paths)} nodes, JSON/XML/HTML sitemaps, XML route parity, 7 negative cases')
 
 
 if __name__ == '__main__':
